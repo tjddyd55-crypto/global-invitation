@@ -1,7 +1,8 @@
 'use client';
 /* eslint-disable i18next/no-literal-string */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { buildApiUrl } from '@/src/lib/apiBase';
 import { invitationT } from '@/src/i18n/invitationT';
 import type { ProductLocaleId } from '@/src/i18n/productLocales';
@@ -40,6 +41,12 @@ const DEFAULT_FORM = {
 };
 
 export default function RSVPForm({ invitationSlug, locale = 'ko-KR' }: RSVPFormProps) {
+  const searchParams = useSearchParams();
+  const recipientToken = useMemo(() => {
+    const raw = searchParams.get('t');
+    return raw?.trim() ? raw.trim() : null;
+  }, [searchParams]);
+
   const t = (key: string, vars?: Record<string, string | number>) => invitationT(locale, key, vars);
   const [guestName, setGuestName] = useState(DEFAULT_FORM.guestName);
   const [attendance, setAttendance] = useState<AttendanceValue>(DEFAULT_FORM.attendance);
@@ -107,6 +114,7 @@ export default function RSVPForm({ invitationSlug, locale = 'ko-KR' }: RSVPFormP
           guestCount: showGuestCount ? guestCount : 1,
           mealChoice: normalizedMealChoice || null,
           message: normalizedMessage || null,
+          ...(recipientToken ? { recipientToken } : {}),
         }),
       });
 

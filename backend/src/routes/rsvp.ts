@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { getAdminSession } from '../lib/adminSession';
 import prisma from '../lib/prisma';
+import { syncJciPartnerRsvpAfterWrite } from '../lib/partner/jciPartnerRsvpSync';
 import { buildRsvpSummary } from '../rsvp/rsvpSummary';
 
 const router = Router();
@@ -241,6 +242,18 @@ router.post('/', async (req, res) => {
       }
     }
 
+    try {
+      await syncJciPartnerRsvpAfterWrite({
+        giInvitationId: invitation.id,
+        rsvpId: rsvp.id,
+        attendance: payload.attendance,
+        guestCount: payload.guestCount,
+        recipientToken: req.body?.recipientToken,
+      });
+    } catch (partnerSyncError) {
+      console.warn('JCI partner RSVP sync failed:', partnerSyncError);
+    }
+
     return res.status(existing ? 200 : 201).json({
       success: true,
       mode: existing ? 'updated' : 'created',
@@ -325,6 +338,18 @@ router.patch('/:id', async (req, res) => {
         createdAt: true,
       },
     });
+
+    try {
+      await syncJciPartnerRsvpAfterWrite({
+        giInvitationId: existing.invitation.id,
+        rsvpId: rsvp.id,
+        attendance: payload.attendance,
+        guestCount: payload.guestCount,
+        recipientToken: req.body?.recipientToken,
+      });
+    } catch (partnerSyncError) {
+      console.warn('JCI partner RSVP sync failed:', partnerSyncError);
+    }
 
     return res.status(200).json({
       success: true,

@@ -3,6 +3,14 @@ import prisma from '../lib/prisma';
 import { getAuthUser, setAuthSessionCookie } from '../lib/auth';
 import { getJciPartnerRuntimeConfig } from '../lib/partner/jciPartnerConfig';
 import { verifyJciLaunchJwt } from '../lib/partner/jciLaunchJwt';
+import { requireJciPartnerServerSecret } from '../lib/partner/jciPartnerServerAuth';
+import {
+  createJciPartnerRecipients,
+  getJciPartnerGroupStorage,
+  getJciPartnerInvitationRsvps,
+  parseCreateRecipientsBody,
+  revokeJciPartnerRecipient,
+} from '../lib/partner/jciPartnerRecipientService';
 import {
   consumeJciLaunchToken,
   createPartnerAuthSession,
@@ -111,6 +119,87 @@ router.get('/status/:invitationId', async (req, res) => {
 
   const partnerFree = await isJciPartnerFreeInvitation(invitation.id);
   return res.status(200).json({ partnerFree });
+});
+
+router.post(
+  '/invitations/:jciInvitationId/recipients',
+  requireJciPartnerServerSecret,
+  async (req, res) => {
+    const jciInvitationId = normalizeText(req.params.jciInvitationId);
+    if (!jciInvitationId) {
+      return res.status(400).json({ error: 'JCI_INVITATION_ID_REQUIRED' });
+    }
+
+    const mapping = await prisma.jciPartnerInvitation.findUnique({
+      where: { jciInvitationId },
+      select: { giInvitationId: true, groupId: true },
+    });
+    if (!mapping) {
+      return res.status(404).json({ error: 'NOT_FOUND' });
+    }
+
+    const parsed = parseCreateRecipientsBody(req.body);
+    if (parsed === 'INVALID') {
+      return res.status(400).json({ error: 'INVALID_PAYLOAD' });
+    }
+
+    const reissue = req.body?.reissue === true;
+
+    try {
+      const items = await createJciPartnerRecipients({
+        jciInvitationId,
+        giInvitationId: mapping.giInvitationId,
+        groupId: mapping.groupId,
+        items: parsed,
+        reissue,
+      });
+      return res.status(200).json({ items });
+    } catch (error) {
+      console.error('[partner/jci] create recipients failed', {
+        code: error instanceof Error ? error.message : 'UNKNOWN',
+      });
+      return res.status(503).json({ error: 'RECIPIENTS_CREATE_FAILED' });
+    }
+  }
+);
+
+router.post('/recipients/:recipientId/revoke', requireJciPartnerServerSecret, async (req, res) => {
+  const recipientId = normalizeText(req.params.recipientId);
+  if (!recipientId) {
+    return res.status(400).json({ error: 'RECIPIENT_ID_REQUIRED' });
+  }
+
+  const revoked = await revokeJciPartnerRecipient(recipientId);
+  if (!revoked) {
+    return res.status(404).json({ error: 'NOT_FOUND' });
+  }
+  return res.status(200).json({ ok: true });
+});
+
+router.get('/invitations/:jciInvitationId/rsvps', requireJciPartnerServerSecret, async (req, res) => {
+  const jciInvitationId = normalizeText(req.params.jciInvitationId);
+  if (!jciInvitationId) {
+    return res.status(400).json({ error: 'JCI_INVITATION_ID_REQUIRED' });
+  }
+
+  const data = await getJciPartnerInvitationRsvps(jciInvitationId);
+  if (!data) {
+    return res.status(404).json({ error: 'NOT_FOUND' });
+  }
+  return res.status(200).json(data);
+});
+
+router.get('/groups/:groupId/storage', requireJciPartnerServerSecret, async (req, res) => {
+  const groupId = normalizeText(req.params.groupId);
+  if (!groupId) {
+    return res.status(400).json({ error: 'GROUP_ID_REQUIRED' });
+  }
+
+  const report = await getJciPartnerGroupStorage(groupId);
+  if (!report) {
+    return res.status(404).json({ error: 'NOT_FOUND' });
+  }
+  return res.status(200).json(report);
 });
 
 export default router;

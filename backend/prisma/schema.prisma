@@ -353,6 +353,8 @@ model RSVP {
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
 
   invitation Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  jciPartnerRsvpLink JciPartnerRsvpLink?
+  jciPartnerRecipientResponses JciPartnerRecipient[] @relation("JciRecipientRespondedRsvp")
 
   @@index([invitationId])
   @@unique([invitationId, guestName])
@@ -953,4 +955,46 @@ model JciPartnerInvitation {
 
   @@index([groupId])
   @@map("jci_partner_invitations")
+}
+
+enum JciPartnerRecipientKind {
+  MEMBER
+  EXTERNAL
+}
+
+/// JCI 파트너 초대 수신자 — 개인 링크 토큰(해시만 저장)
+model JciPartnerRecipient {
+  id              String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  giInvitationId  String                  @map("gi_invitation_id") @db.Uuid
+  jciInvitationId String                  @map("jci_invitation_id")
+  groupId         String                  @map("group_id")
+  recipientRef    String                  @map("recipient_ref")
+  kind            JciPartnerRecipientKind
+  tokenHash       String                  @unique @map("token_hash")
+  expiresAt       DateTime?               @map("expires_at") @db.Timestamptz(6)
+  revokedAt       DateTime?               @map("revoked_at") @db.Timestamptz(6)
+  respondedRsvpId String?                 @map("responded_rsvp_id") @db.Uuid
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  respondedRsvp RSVP?                   @relation("JciRecipientRespondedRsvp", fields: [respondedRsvpId], references: [id], onDelete: SetNull)
+  rsvpLinks       JciPartnerRsvpLink[]
+
+  @@unique([giInvitationId, recipientRef])
+  @@index([jciInvitationId])
+  @@index([giInvitationId])
+  @@map("jci_partner_recipients")
+}
+
+/// JCI 파트너 RSVP ↔ 수신자 연결 및 웹훅 revision
+model JciPartnerRsvpLink {
+  rsvpId      String   @id @map("rsvp_id") @db.Uuid
+  recipientId String?  @map("recipient_id") @db.Uuid
+  revision    Int      @default(1)
+  source      String
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  rsvp      RSVP                 @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
+  recipient JciPartnerRecipient? @relation(fields: [recipientId], references: [id], onDelete: SetNull)
+
+  @@map("jci_partner_rsvp_links")
 }
