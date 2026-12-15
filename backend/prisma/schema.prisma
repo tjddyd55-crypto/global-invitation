@@ -106,6 +106,7 @@ model User {
   creditTransactions   CreditTransaction[]
   notifications        Notification[]
   passwordRecoveryTokens PasswordRecoveryToken[]
+  jciPartnerGroup        JciPartnerGroup?
 
   @@map("users")
 }
@@ -929,4 +930,27 @@ model SystemRuntimeConfig {
   updatedAt                  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("system_runtime_configs")
+}
+
+/// JCI 파트너 SSO — 조직(group)별 GI 전용 사용자 1명
+model JciPartnerGroup {
+  groupId   String   @id @map("group_id")
+  userId    String   @unique @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("jci_partner_groups")
+}
+
+/// JCI member invitationId ↔ GI 초대장 매핑 (무료 이용권 SSOT)
+model JciPartnerInvitation {
+  giInvitationId  String   @id @map("gi_invitation_id") @db.Uuid
+  jciInvitationId String   @unique @map("jci_invitation_id")
+  groupId         String   @map("group_id")
+  eventId         String?  @map("event_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([groupId])
+  @@map("jci_partner_invitations")
 }

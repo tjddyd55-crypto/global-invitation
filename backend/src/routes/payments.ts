@@ -26,8 +26,20 @@ import { getSystemRuntimeSettings } from '../lib/ops/systemConfig';
 import { resolveCheckoutAvailability } from '../lib/payments/checkoutAvailability';
 import { paymentErrorHttpStatus, paymentErrorMessageKo } from '../lib/payments/errors';
 import { expireStalePendingPayments } from '../lib/payments/pendingLifecycle';
+import { isJciPartnerFreeInvitation } from '../lib/partner/jciPartnerService';
 
 const router = Router();
+
+async function respondJciPartnerFreeIfMapped(
+  invitationId: string,
+  res: import('express').Response
+): Promise<boolean> {
+  if (await isJciPartnerFreeInvitation(invitationId)) {
+    res.status(409).json({ error: 'JCI_PARTNER_FREE' });
+    return true;
+  }
+  return false;
+}
 
 function normalizeText(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -186,6 +198,9 @@ router.post('/invitations/:id/payment/prepare', async (req, res) => {
     }
 
     const invitation = access.invitation!;
+    if (await respondJciPartnerFreeIfMapped(invitation.id, res)) {
+      return;
+    }
     const locale = normalizeText(req.body?.locale) || null;
     const couponCode = normalizeText(req.body?.couponCode) || null;
     const result = await preparePaymentAttempt({
@@ -252,6 +267,9 @@ router.post('/invitations/:id/payment/coupon/validate', async (req, res) => {
     }
 
     const invitation = access.invitation!;
+    if (await respondJciPartnerFreeIfMapped(invitation.id, res)) {
+      return;
+    }
     const rate = consumeCouponValidateAttempt(
       clientIp(req),
       access.user?.id || invitation.userId || null,
@@ -305,6 +323,9 @@ router.post('/invitations/:id/payment/settle-zero', async (req, res) => {
     }
 
     const invitation = access.invitation!;
+    if (await respondJciPartnerFreeIfMapped(invitation.id, res)) {
+      return;
+    }
     const result = await settleZeroCouponPayment({
       invitationId: invitation.id,
       paymentId,
@@ -347,6 +368,9 @@ router.post('/invitations/:id/payment/confirm', async (req, res) => {
     }
 
     const invitation = access.invitation!;
+    if (await respondJciPartnerFreeIfMapped(invitation.id, res)) {
+      return;
+    }
     const result = await confirmPaymentAttempt({
       invitationId: invitation.id,
       paymentKey,

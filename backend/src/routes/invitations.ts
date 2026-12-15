@@ -14,6 +14,7 @@ import {
 import { getSystemRuntimeSettings } from '../lib/ops/systemConfig';
 import { assertVisualTemplateSelectable } from '../lib/visualTemplates/catalogService';
 import { createOwnerPreviewToken } from '../lib/ownerPreviewToken';
+import { isJciPartnerFreeInvitation } from '../lib/partner/jciPartnerService';
 
 const router = Router();
 const INVITATION_STATUS_VALUES = new Set<string>(['DRAFT', 'SHARED', 'PUBLISHED']);
@@ -948,9 +949,13 @@ router.get('/:id', async (req, res) => {
       return res.status(403).json({ error: 'FORBIDDEN' });
     }
 
+    const partnerFree =
+      isOwner && (await isJciPartnerFreeInvitation(refreshed.id)) ? true : undefined;
+
     return res.status(200).json({
       ...toPublicInvitation(refreshed),
       isOwner,
+      ...(partnerFree ? { partnerFree: true } : {}),
     });
   } catch (error) {
     console.error('Error fetching invitation:', error);
