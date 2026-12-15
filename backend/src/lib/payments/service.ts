@@ -18,18 +18,22 @@ import { redeemReservationForPayment, releaseReservationForPayment } from '../co
 import { findReservedUsageForPayment } from '../coupons/service';
 import { matchCouponSnapshotAtConfirm } from './confirmSnapshot';
 import { paymentErrorMessageKo } from './errors';
+import { isJciPartnerFreeInvitation } from '../partner/jciPartnerService';
 
 export { findPaidPayment, getExpectedProviderAmount, getExpectedProviderCurrency };
 export { preparePaymentAttempt } from './prepareAttempt';
 
 /** Publish/public entitlement: valid PAID payment row only. */
 export async function hasPaidEntitlement(invitationId: string): Promise<boolean> {
+  if (await isJciPartnerFreeInvitation(invitationId)) return true;
   return Boolean(await findPaidPayment(invitationId));
 }
 
 export async function getPaymentSummaryForInvitation(invitationId: string) {
   const pricing = await getInvitationPricingSnapshot();
-  const paid = await findPaidPayment(invitationId);
+  const partnerFree = await isJciPartnerFreeInvitation(invitationId);
+  const paidRecord = await findPaidPayment(invitationId);
+  const paid = partnerFree || Boolean(paidRecord);
   const latest = await prisma.invitationPayment.findFirst({
     where: { invitationId },
     orderBy: { createdAt: 'desc' },
@@ -42,7 +46,7 @@ export async function getPaymentSummaryForInvitation(invitationId: string) {
     discountCents: pricing.listPriceCents - pricing.chargedAmountCents,
     promotionKey: pricing.promotionCode,
     isPaid: Boolean(paid),
-    paidAt: paid?.paidAt?.toISOString() ?? null,
+    paidAt: paidRecord?.paidAt?.toISOString() ?? null,
     latestStatus: latest?.status ?? null,
     latestPaymentId: latest?.id ?? null,
     provider: latest?.provider ?? null,

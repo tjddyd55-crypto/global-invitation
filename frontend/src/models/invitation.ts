@@ -23,6 +23,8 @@ export interface Invitation {
   paidAt?: string | null;
   publishedAt?: string | null;
   isOwner?: boolean;
+  /** JCI 파트너 무료 이용권 — 소유자 조회 시에만 포함 */
+  partnerFree?: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -6,6 +6,7 @@ import type { Invitation } from '@/src/lib/api';
 import {
   cloneTemplateInvitation,
   getInvitationForEditor,
+  publishInvitationById,
   saveInvitationDraftById,
 } from '@/src/lib/api';
 import WeddingEditor from '@/src/editors/wedding/WeddingEditor';
@@ -223,6 +224,7 @@ export default function EditorPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [draftStatus, setDraftStatus] = useState<'draft' | 'published'>('draft');
+  const [partnerFree, setPartnerFree] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [funeralData, setFuneralData] = useState<ReturnType<typeof getFuneralClassicDemoData> | null>(null);
@@ -323,6 +325,7 @@ export default function EditorPage() {
 
         if (!isMounted) return;
         setInvitation(editorInvitation);
+        setPartnerFree(Boolean(editorInvitation.partnerFree));
         const normalizedStatus = editorInvitation.status === 'published' ? 'published' : 'draft';
         setDraftStatus(normalizedStatus);
         const runtimeData = editorInvitation.dataJson ?? editorInvitation.data;
@@ -516,10 +519,37 @@ export default function EditorPage() {
     setSaveNotice(null);
     try {
       await handleSave(state);
+      if (partnerFree) {
+        const published = await publishInvitationById(invitation.id, requestedToken);
+        const nextShareSlug = published.shareSlug || invitation.shareSlug || null;
+        setInvitation((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: 'published',
+                shareSlug: nextShareSlug,
+                isPublished: true,
+              }
+            : prev
+        );
+        setDraftStatus('published');
+        if (nextShareSlug) {
+          const shareUrl = buildCanonicalUrl(`/i/${nextShareSlug}`);
+          setSaveNotice(`초대장이 공개되었습니다. 공유 링크: ${shareUrl}`);
+        } else {
+          setSaveNotice('초대장이 공개되었습니다.');
+        }
+        scheduleSaveNoticeClear();
+        return;
+      }
       // 결제·발행 게이트는 Payment 페이지 + Backend SSOT 가 담당한다.
       router.push(`/invitations/${invitation.id}/payment`);
     } catch {
-      setSaveError('저장 후 결제 화면으로 이동하지 못했습니다. 다시 시도해 주세요.');
+      setSaveError(
+        partnerFree
+          ? '저장 후 공개하지 못했습니다. 다시 시도해 주세요.'
+          : '저장 후 결제 화면으로 이동하지 못했습니다. 다시 시도해 주세요.'
+      );
     } finally {
       setPublishing(false);
     }

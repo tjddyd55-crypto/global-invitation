@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { getInvitationForEditor } from '@/src/lib/api';
 import MarketingDesktopHeader from '@/src/features/marketing/ui/MarketingDesktopHeader';
 import { useI18n } from '@/src/contexts/I18nContext';
 import { publishInvitationById } from '@/src/shared/api';
@@ -50,6 +51,7 @@ const MAX_POLLS = 20;
 const POLL_MS = 1500;
 
 export default function PaymentPage({ invitationId }: PaymentPageProps) {
+  const router = useRouter();
   const { t, language } = useI18n();
   const method = useCheckoutMethod();
   const [paymentError, setPaymentError] = useState<string | null>(null);
@@ -77,6 +79,16 @@ export default function PaymentPage({ invitationId }: PaymentPageProps) {
   }, [invitationId]);
 
   const loadSummary = useCallback(async () => {
+    try {
+      const editorInvitation = await getInvitationForEditor(invitationId);
+      if (editorInvitation.partnerFree && editorInvitation.slug) {
+        router.replace(`/editor/${editorInvitation.slug}`);
+        return;
+      }
+    } catch {
+      // 일반 결제 흐름 유지
+    }
+
     const data = await fetchInvitationPaymentSummary(invitationId);
     setSummary(data);
     setShareSlug(data.shareSlug);
@@ -116,7 +128,7 @@ export default function PaymentPage({ invitationId }: PaymentPageProps) {
       return;
     }
     setPhase('default');
-  }, [invitationId, publishAfterPaid, searchParams, t]);
+  }, [invitationId, publishAfterPaid, router, searchParams, t]);
 
   useEffect(() => {
     void loadSummary().catch(() => setPhase('error'));
