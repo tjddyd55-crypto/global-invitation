@@ -2,6 +2,7 @@ import { Router } from 'express';
 import prisma from '../lib/prisma';
 import { getAuthUser, setAuthSessionCookie } from '../lib/auth';
 import { getJciPartnerRuntimeConfig } from '../lib/partner/jciPartnerConfig';
+import { getJciPartnerInvitationPublicLink } from '../lib/partner/jciPartnerPublicLink';
 import { verifyJciLaunchJwt } from '../lib/partner/jciLaunchJwt';
 import { requireJciPartnerServerSecret } from '../lib/partner/jciPartnerServerAuth';
 import {
@@ -183,6 +184,19 @@ router.get('/invitations/:jciInvitationId/rsvps', requireJciPartnerServerSecret,
   }
 
   const data = await getJciPartnerInvitationRsvps(jciInvitationId);
+  if (!data) {
+    return res.status(404).json({ error: 'NOT_FOUND' });
+  }
+  return res.status(200).json(data);
+});
+
+router.get('/invitations/:jciInvitationId/public-link', requireJciPartnerServerSecret, async (req, res) => {
+  const jciInvitationId = normalizeText(req.params.jciInvitationId);
+  if (!jciInvitationId) {
+    return res.status(400).json({ error: 'JCI_INVITATION_ID_REQUIRED' });
+  }
+
+  const data = await getJciPartnerInvitationPublicLink(jciInvitationId);
   if (!data) {
     return res.status(404).json({ error: 'NOT_FOUND' });
   }
